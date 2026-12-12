@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# PyInstaller
+build/
+dist/
+
+# Kişisel veriler ASLA repoya girmez
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.xlsx
+*.xls
+*.csv
+yedekler/
+*.geri-yukleniyor
+
+# Editör / sistem
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
