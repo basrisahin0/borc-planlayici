@@ -17,6 +17,7 @@ from matplotlib.ticker import FuncFormatter
 from ..core import ay as ayh
 from ..core.hesap import KategoriOzeti, Projeksiyon
 from ..core.para import bicimle, yuzde
+from ..core.taksit_analiz import AylikYuk, TaksitDurumu
 from . import tema
 
 matplotlib.rcParams.update({
@@ -306,6 +307,139 @@ def taksit_takvimi(ax: Axes, satirlar: list[tuple[str, int, int, str]], bugun_ay
     ax.set_xlim(-0.8, len(aylar) + 2.5)
     metinler = [f"{r[0]}\n{ayh.ad(r[1])} – {ayh.ad(r[2])}\n{r[3]}" for r in satirlar]
     return Ipucu([float(v) for v in y], metinler, yatay=True)
+
+
+# ---- taksit grafikleri ------------------------------------------------------
+def _yuzde_eksen(deger: float, _pos=None) -> str:
+    return f"%{deger:.0f}"
+
+
+def taksit_yuku_grafigi(ax: Axes, y: AylikYuk, adlar: dict, renkler: dict) -> Ipucu | None:
+    """Aylık taksit yükü: karta göre yığılmış çubuk."""
+    eksen_hazirla(ax)
+    ax.set_title("Aylık taksit yükü")
+    if not y.gruplar:
+        bos_mesaj(ax, "Taksit yok")
+        return None
+    x = list(range(len(y.aylar)))
+    alt = [0.0] * len(x)
+    sira = [g for g in adlar if g in y.gruplar] + [g for g in y.gruplar if g not in adlar]
+    for g in sira:
+        d = [_tl(v) for v in y.tutarlar[g]]
+        ax.bar(x, d, width=0.62, bottom=alt, color=renkler[g], label=adlar[g], edgecolor=tema.KART_ZEMIN,
+               linewidth=1)
+        alt = [a + b for a, b in zip(alt, d)]
+    _ay_etiketleri(ax, y.aylar)
+    if len(y.gruplar) > 1:
+        h, e = ax.get_legend_handles_labels()
+        ax.legend(h[::-1], e[::-1], loc="upper right", frameon=False, fontsize=8)  # yığınla aynı sıra
+    # İlk ay ve en yüksek ay değerini yaz
+    for i in sorted({0, max(range(len(x)), key=y.toplam)}):
+        if y.toplam(i):
+            ax.annotate(bicimle(y.toplam(i), kurussuz=True), (i, _tl(y.toplam(i))), xytext=(0, 4),
+                        textcoords="offset points", ha="center", fontsize=8, color=tema.YAZI)
+    ax.margins(y=0.15)
+    metinler = []
+    for i, a in enumerate(y.aylar):
+        satir = [ayh.ad(a), f"Toplam: {bicimle(y.toplam(i))}"]
+        oran = y.oran(i)
+        if oran is not None:
+            satir.append(f"Gelirin %{oran}'i")
+        satir += [f"  {ad}: {bicimle(t, kurussuz=True)}" for ad, t in y.kalemler[i][:8]]
+        if len(y.kalemler[i]) > 8:
+            satir.append(f"  … ve {len(y.kalemler[i]) - 8} taksit daha")
+        metinler.append("\n".join(satir))
+    return Ipucu([float(i) for i in x], metinler)
+
+
+def taksit_orani_grafigi(ax: Axes, y: AylikYuk) -> Ipucu | None:
+    """Taksitlerin gelire oranı (yüzde)."""
+    eksen_hazirla(ax, y_tl=False)
+    ax.yaxis.set_major_formatter(FuncFormatter(_yuzde_eksen))
+    ax.set_title("Taksitler gelirinizin yüzde kaçı?")
+    oranlar = [y.oran(i) for i in range(len(y.aylar))]
+    if not any(oranlar):
+        bos_mesaj(ax, "Gelir ya da taksit girilmemiş")
+        return None
+    x = list(range(len(y.aylar)))
+    ax.bar(x, [o or 0 for o in oranlar], width=0.62, color=tema.SERI_2)
+    for i, o in enumerate(oranlar):
+        if o:
+            ax.annotate(f"%{o}", (i, o), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=8,
+                        color=tema.YAZI)
+    _ay_etiketleri(ax, y.aylar)
+    ax.set_ylim(0, max(o or 0 for o in oranlar) * 1.25 + 1)
+    metinler = [
+        f"{ayh.ad(a)}\nTaksit: {bicimle(y.toplam(i))}\nGelir: {bicimle(y.gelirler[i])}"
+        + (f"\nOran: %{oranlar[i]}" if oranlar[i] is not None else "")
+        for i, a in enumerate(y.aylar)
+    ]
+    return Ipucu([float(i) for i in x], metinler)
+
+
+def kalan_taksit_grafigi(ax: Axes, aylar: list[int], seri: dict, adlar: dict, renkler: dict) -> Ipucu | None:
+    """Kalan taksit borcu (her ayın ödemesinden sonra), karta göre yığılmış alan."""
+    eksen_hazirla(ax)
+    ax.set_title("Kalan taksit borcu")
+    gruplar = [g for g in adlar if g in seri]
+    if not gruplar:
+        bos_mesaj(ax, "Taksit borcu yok")
+        return None
+    x = list(range(len(aylar)))
+    katmanlar = [[_tl(v) for v in seri[g]] for g in gruplar]
+    ax.stackplot(x, katmanlar, colors=[renkler[g] for g in gruplar], labels=[adlar[g] for g in gruplar],
+                 alpha=0.85, edgecolor=tema.KART_ZEMIN, linewidth=1)
+    toplamlar = [sum(seri[g][i] for g in gruplar) for i in range(len(aylar))]
+    _ay_etiketleri(ax, aylar)
+    ax.set_ylim(bottom=0)
+    ax.annotate(bicimle(toplamlar[0], kurussuz=True), (0, _tl(toplamlar[0])), xytext=(4, 4),
+                textcoords="offset points", fontsize=9, color=tema.YAZI)
+    if len(gruplar) > 1:
+        h, e = ax.get_legend_handles_labels()
+        ax.legend(h[::-1], e[::-1], loc="upper right", frameon=False, fontsize=8)
+    metinler = []
+    for i, a in enumerate(aylar):
+        bas = f"{ayh.ad(a)} ödemesinden sonra"
+        satir = [bas, f"Toplam: {bicimle(toplamlar[i])}"]
+        satir += [f"  {adlar[g]}: {bicimle(seri[g][i], kurussuz=True)}" for g in gruplar if seri[g][i]]
+        metinler.append("\n".join(satir))
+    return Ipucu([float(v) for v in x], metinler)
+
+
+def taksit_ilerleme_grafigi(ax: Axes, durumlar: list[TaksitDurumu], en_fazla: int = 10) -> Ipucu | None:
+    """Her taksit için ödenen / kalan çubuğu (kalan tutarı en büyük olan üstte)."""
+    eksen_hazirla(ax, y_tl=False, yatay=True)
+    ax.grid(False)
+    ax.set_title("Taksitlerin ilerlemesi")
+    aktif = sorted([d for d in durumlar if not d.bitti], key=lambda d: (-d.kalan_tutar, d.taksit.ad))
+    if not aktif:
+        bos_mesaj(ax, "Süren taksit yok")
+        return None
+    gosterilen = aktif[:en_fazla]
+    gosterilen = gosterilen[::-1]
+    yler = list(range(len(gosterilen)))
+    odenen = [d.odenen / d.taksit.sayi * 100 for d in gosterilen]
+    kalan = [100 - o for o in odenen]
+    ax.barh(yler, odenen, height=0.55, color=tema.SERI_1_ACIK, label="Ödenen")
+    ax.barh(yler, kalan, left=odenen, height=0.55, color=tema.SERI_1, label="Kalan",
+            edgecolor=tema.KART_ZEMIN, linewidth=1)
+    ax.set_yticks(yler)
+    ax.set_yticklabels([d.taksit.ad for d in gosterilen], color=tema.YAZI)
+    ax.set_xlim(0, 160)
+    ax.set_xticks([])
+    ax.spines["bottom"].set_visible(False)
+    for yi, d in zip(yler, gosterilen):
+        ax.annotate(f"{d.odenen}/{d.taksit.sayi} · {bicimle(d.kalan_tutar, kurussuz=True)} kaldı", (100, yi),
+                    xytext=(6, 0), textcoords="offset points", va="center", fontsize=8, color=tema.YAZI_IKINCIL)
+    ax.legend(loc="lower right", bbox_to_anchor=(1.0, 1.0), frameon=False, fontsize=8, ncol=2)
+    if len(aktif) > en_fazla:
+        ax.text(0, -0.9, f"+ {len(aktif) - en_fazla} taksit daha (listede)", fontsize=8, color=tema.YAZI_IKINCIL)
+    metinler = [
+        f"{d.taksit.ad}\n{d.odenen} / {d.taksit.sayi} taksit ödendi\nAylık: {bicimle(d.taksit.aylik)}\n"
+        f"Kalan: {bicimle(d.kalan_tutar)}\nSon ödeme: {ayh.ad(d.taksit.son_ay)}"
+        for d in gosterilen
+    ]
+    return Ipucu([float(v) for v in yler], metinler, yatay=True)
 
 
 # ---------------------------------------------------------------------------

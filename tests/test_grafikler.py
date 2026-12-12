@@ -44,6 +44,27 @@ def test_tum_grafikler_cizilir(tmp_path):
     fig.savefig(tmp_path / "x.png")
 
 
+def test_taksit_grafikleri(tmp_path):
+    from borcplan.core.taksit_analiz import aylik_yuk, kalan_borc_serisi, taksit_durumu
+
+    v = _veri()
+    v.taksitler.append(Taksit(2, "Kredi", None, 30_000, 3, OCA27 + 1))
+    adlar = {1: "A", None: "Kart dışı"}
+    renkler = {1: "#257de0", None: "#6a4ce2"}
+    fig = g.yeni_figur(10, 6)
+    a, b, c, d = fig.subplots(2, 2).flatten()
+    y = aylik_yuk(v, OCA27, OCA27 + 6)
+    ip = g.taksit_yuku_grafigi(a, y, adlar, renkler)
+    assert len(ip.metinler) == 7 and "Kredi" in ip.metinler[1]
+    assert g.taksit_orani_grafigi(b, y) is not None
+    aylar = list(range(OCA27 - 1, OCA27 + 7))
+    assert g.kalan_taksit_grafigi(c, aylar, kalan_borc_serisi(v, OCA27 - 1, OCA27 + 6), adlar, renkler) is not None
+    durumlar = [taksit_durumu(t, date(2027, 2, 10)) for t in v.taksitler]
+    ip = g.taksit_ilerleme_grafigi(d, durumlar)
+    assert ip is not None and any("2 / 6" in m for m in ip.metinler)
+    fig.savefig(tmp_path / "taksit.png")
+
+
 def test_bos_veriyle_cizilir(tmp_path):
     v = Veri(baslangic_ay=OCA27)
     p = hesapla(v)
