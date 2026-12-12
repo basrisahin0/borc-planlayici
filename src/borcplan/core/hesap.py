@@ -257,3 +257,40 @@ def kategori_dagilimi(veri: Veri, ilk_ay: int, son_ay: int) -> KategoriOzeti:
                     keyfi += t
     sirali = dict(sorted(kat.items(), key=lambda kv: (-kv[1], kv[0])))
     return KategoriOzeti(sirali, zorunlu, keyfi)
+
+
+@dataclass(frozen=True)
+class DokumSatiri:
+    grup: str  # "Gelir", kart adı ya da "Kart dışı"
+    ad: str
+    tutar: int  # gelirler artı, ödemeler artı (grup belirler)
+
+
+def ay_dokumu(veri: Veri, a: int) -> list[DokumSatiri]:
+    """Bir ayın gelir ve ödemelerinin kalem kalem dökümü (varsayılan plana göre)."""
+    satirlar: list[DokumSatiri] = []
+    maas = maas_ay(veri.maaslar, a)
+    if maas:
+        satirlar.append(DokumSatiri("Gelir", "Maaş", maas))
+    for k in veri.kalemler:
+        if k.tur == "gelir" and k.tutar_ay(a):
+            satirlar.append(DokumSatiri("Gelir", k.ad, k.tutar_ay(a)))
+
+    kart_adi = {k.id: k.ad for k in veri.kartlar}
+    for kart in veri.kartlar:
+        if a == veri.baslangic_ay and kart.baslangic_borcu:
+            satirlar.append(DokumSatiri(kart.ad, "Başlangıç borcu", kart.baslangic_borcu))
+        hs = [h for h in veri.harcamalar if h.kart_id == kart.id and ayh.ekstre_ayi(h.tarih) == a]
+        if hs and a >= veri.baslangic_ay:
+            satirlar.append(DokumSatiri(kart.ad, f"Harcamalar ({len(hs)} adet)", sum(h.tutar for h in hs)))
+    for t in veri.taksitler:
+        if t.odeme(a) and a >= veri.baslangic_ay:
+            grup = "Kart dışı" if t.kart_id is None else kart_adi.get(t.kart_id, "?")
+            satirlar.append(DokumSatiri(grup, f"{t.ad} ({a - t.ilk_ay + 1}/{t.sayi}. taksit)", t.aylik))
+    for k in veri.kalemler:
+        if k.tur == "gider" and k.tutar_ay(a):
+            satirlar.append(DokumSatiri("Kart dışı", k.ad, k.tutar_ay(a)))
+    nakit = [h for h in veri.harcamalar if h.kart_id is None and ayh.tarihten(h.tarih) == a]
+    if nakit and a >= veri.baslangic_ay:
+        satirlar.append(DokumSatiri("Kart dışı", f"Nakit harcamalar ({len(nakit)} adet)", sum(h.tutar for h in nakit)))
+    return satirlar

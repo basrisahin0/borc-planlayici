@@ -169,3 +169,26 @@ def test_kategori_dagilimi():
     assert o.zorunlu == 1_300 * TL
     assert o.keyfi == 100 * TL
     assert o.toplam == 1_400 * TL
+
+
+def test_ay_dokumu_projeksiyonla_tutarli():
+    from borcplan.core.hesap import ay_dokumu
+
+    v = veri(
+        kartlar=[Kart(1, "Kart A", 1_000 * TL)],
+        taksitler=[Taksit(1, "Telefon", 1, 500 * TL, 3, OCA27), Taksit(2, "Kredi", None, 2_000 * TL, 2, OCA27)],
+        harcamalar=[Harcama(1, date(2026, 12, 10), 300 * TL, "Market", 1),
+                    Harcama(2, date(2027, 1, 10), 50 * TL, "Yemek", None)],
+        maaslar=[Maas(1, 30_000 * TL, OCA27)],
+        kalemler=[Kalem(1, "gider", "Kira", 8_000 * TL, OCA27, tekrarli=True),
+                  Kalem(2, "gelir", "Prim", 1_000 * TL, OCA27)],
+    )
+    p = hesapla(v)
+    for a in (OCA27, OCA27 + 1, OCA27 + 2):
+        d = ay_dokumu(v, a)
+        gelir = sum(x.tutar for x in d if x.grup == "Gelir")
+        odeme = sum(x.tutar for x in d if x.grup != "Gelir")
+        assert gelir == p.satir(a).gelir
+        assert odeme == p.satir(a).odeme
+    d = ay_dokumu(v, OCA27)
+    assert ("Kart A", "Başlangıç borcu", 1_000 * TL) in [(x.grup, x.ad, x.tutar) for x in d]

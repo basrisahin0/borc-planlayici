@@ -1,0 +1,53 @@
+name: Sürüm yayınla
+
+# "v1.2.3" biçiminde bir etiket gönderildiğinde: testleri çalıştırır,
+# tek dosyalık .exe derler ve GitHub Release'e yükler.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  derle:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Bağımlılıkları kur
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Birim testleri
+        run: python -m pytest -q
+      - name: Sürüm numarasını yaz
+        shell: bash
+        run: |
+          SURUM="${GITHUB_REF_NAME#v}"
+          echo "# Sürüm etiketiyle derlemede GitHub Actions bu dosyayı yeniden yazar." > src/borcplan/_version.py
+          echo "__version__ = \"$SURUM\"" >> src/borcplan/_version.py
+          cat src/borcplan/_version.py
+      - name: .exe derle
+        run: >
+          pyinstaller --noconfirm --clean --onefile --windowed
+          --name BorcPlanlayici
+          --icon assets/simge.ico
+          --add-data "assets/simge.ico;assets"
+          --collect-data customtkinter
+          --paths src
+          calistir.py
+      - name: .exe öz testi
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\BorcPlanlayici.exe -ArgumentList "--oz-test" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Öz test başarısız: $($p.ExitCode)" }
+          Get-Item dist\BorcPlanlayici.exe | Select-Object Name, Length
+      - name: Release'e yükle
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/BorcPlanlayici.exe
+          generate_release_notes: true
