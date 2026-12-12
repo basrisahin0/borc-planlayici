@@ -106,7 +106,12 @@ pyinstaller --noconfirm --onefile --windowed --name BorcPlanlayici --icon assets
 
 ## Yeni sürüm yayınlama
 
-`v` ile başlayan bir sürüm etiketi göndermeniz yeterlidir. Ardından GitHub Actions şunları yapar:
+İki yol var:
+
+- **GitHub sitesinden:** **Actions → Sürüm yayınla → Run workflow**'a basın, sürüm numarasını yazın (ör. `0.2.0`).
+- **Komut satırından:** `v` ile başlayan bir sürüm etiketi gönderin (aşağıda).
+
+Her iki yolda da GitHub Actions şunları yapar:
 
 1. Testleri çalıştırır.
 2. `.exe`'yi derler.

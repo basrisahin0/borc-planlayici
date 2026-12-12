@@ -1,10 +1,17 @@
 name: Sürüm yayınla
 
-# "v1.2.3" biçiminde bir etiket gönderildiğinde: testleri çalıştırır,
-# tek dosyalık .exe derler ve GitHub Release'e yükler.
+# İki yoldan başlar:
+#  1) "v1.2.3" biçiminde bir etiket gönderildiğinde,
+#  2) GitHub'da Actions → "Sürüm yayınla" → "Run workflow" ile sürüm numarası yazılarak.
+# Testleri çalıştırır, tek dosyalık .exe derler ve GitHub Release'e yükler.
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      surum:
+        description: "Sürüm numarası (ör. 0.2.0)"
+        required: true
 
 permissions:
   contents: write
@@ -26,8 +33,12 @@ jobs:
         run: python -m pytest -q
       - name: Sürüm numarasını yaz
         shell: bash
+        env:
+          GIRILEN: ${{ inputs.surum }}
         run: |
-          SURUM="${GITHUB_REF_NAME#v}"
+          if [ -n "$GIRILEN" ]; then SURUM="${GIRILEN#v}"; else SURUM="${GITHUB_REF_NAME#v}"; fi
+          if ! [[ "$SURUM" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Geçersiz sürüm: $SURUM"; exit 1; fi
+          echo "ETIKET=v$SURUM" >> "$GITHUB_ENV"
           echo "# Sürüm etiketiyle derlemede GitHub Actions bu dosyayı yeniden yazar." > src/borcplan/_version.py
           echo "__version__ = \"$SURUM\"" >> src/borcplan/_version.py
           cat src/borcplan/_version.py
@@ -49,5 +60,8 @@ jobs:
       - name: Release'e yükle
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.ETIKET }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ env.ETIKET }}
           files: dist/BorcPlanlayici.exe
           generate_release_notes: true
