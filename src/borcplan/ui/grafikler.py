@@ -131,15 +131,33 @@ def borc_grafigi(ax: Axes, p: Projeksiyon, baslik: str = "Kalan borç") -> Ipucu
     return Ipucu(xler, metinler)
 
 
+ODEME_TURLERI = [
+    # (alan, etiket, renk) — yığılma sırası alttan üste
+    ("taksit_odemesi", "Taksitler", tema.SERI_2),
+    ("gundelik_harcama", "Harcamalar", tema.SERI_3),
+    ("sabit_gider", "Sabit giderler", tema.SERI_4),
+    ("devreden_borc", "Devreden borç", tema.SERI_5),
+]
+
+
 def nakit_grafigi(ax: Axes, p: Projeksiyon, ay_sayisi: int = 12, ilk_ay: int | None = None) -> Ipucu:
+    """Gelir çubuğu + türlerine göre yığılmış ödeme çubuğu + kalan çizgisi."""
     eksen_hazirla(ax)
-    ax.set_title("Aylara göre gelir, ödeme ve kalan")
+    ax.set_title("Gelir, ödemeler ve kalan")
     ilk = ilk_ay if ilk_ay is not None else p.ilk_ay
     satirlar = [s for s in p.satirlar if ilk <= s.ay < ilk + ay_sayisi]
     x = list(range(len(satirlar)))
     g = 0.36
-    ax.bar([i - g / 2 - 0.01 for i in x], [_tl(s.gelir) for s in satirlar], width=g, color=tema.SERI_1, label="Gelir")
-    ax.bar([i + g / 2 + 0.01 for i in x], [_tl(s.odeme) for s in satirlar], width=g, color=tema.SERI_2, label="Ödeme")
+    ax.bar([i - g / 2 - 0.02 for i in x], [_tl(s.gelir) for s in satirlar], width=g, color=tema.SERI_1,
+           label="Gelir")
+    alt = [0.0] * len(satirlar)
+    for alan, etiket, renk in ODEME_TURLERI:
+        degerler = [_tl(getattr(s, alan)) for s in satirlar]
+        if not any(degerler):
+            continue
+        ax.bar([i + g / 2 + 0.02 for i in x], degerler, width=g, bottom=alt, color=renk, label=etiket,
+               edgecolor=tema.KART_ZEMIN, linewidth=1)
+        alt = [a + d for a, d in zip(alt, degerler)]
     ax.plot(x, [_tl(s.kalan) for s in satirlar], color=tema.YAZI, linewidth=2, marker="o", markersize=5,
             label="Kalan", zorder=4)
     for i, s in enumerate(satirlar):
@@ -148,11 +166,16 @@ def nakit_grafigi(ax: Axes, p: Projeksiyon, ay_sayisi: int = 12, ilk_ay: int | N
     ax.axhline(0, color=tema.YAZI_IKINCIL, linewidth=0.8)
     _ay_etiketleri(ax, [s.ay for s in satirlar])
     ax.legend(loc="upper left", bbox_to_anchor=(0, 1.0), ncol=3, frameon=False, fontsize=8)
-    ax.margins(y=0.18)
-    metinler = [
-        f"{ayh.ad(s.ay)}\nGelir: {bicimle(s.gelir)}\nÖdeme: {bicimle(s.odeme)}\nKalan: {bicimle(s.kalan)}"
-        for s in satirlar
-    ]
+    ax.margins(y=0.28)
+    metinler = []
+    for s in satirlar:
+        parca = [f"{ayh.ad(s.ay)}", f"Gelir: {bicimle(s.gelir)}"]
+        for alan, etiket, _ in ODEME_TURLERI:
+            if getattr(s, alan):
+                parca.append(f"  {etiket}: {bicimle(getattr(s, alan))}")
+        parca.append(f"Toplam ödeme: {bicimle(s.odeme)}")
+        parca.append(f"Kalan: {bicimle(s.kalan)}")
+        metinler.append("\n".join(parca))
     return Ipucu([float(i) for i in x], metinler)
 
 
@@ -188,9 +211,10 @@ def birikim_grafigi(ax: Axes, p: Projeksiyon, ay_sayisi: int | None = None) -> I
     return Ipucu([float(i) for i in x], metinler)
 
 
-def kategori_grafigi(ax: Axes, ax_oran: Axes, o: KategoriOzeti, donem: str, en_fazla: int = 8) -> Ipucu | None:
+def kategori_grafigi(ax: Axes, ax_oran: Axes, o: KategoriOzeti, donem: str, en_fazla: int = 8,
+                     baslik: str = "Kategoriler") -> Ipucu | None:
     eksen_hazirla(ax, yatay=True)
-    ax.set_title(f"Kategoriler · {donem}")
+    ax.set_title(f"{baslik} · {donem}")
     ax_oran.axis("off")
     if o.toplam == 0:
         bos_mesaj(ax, "Bu dönemde harcama yok")

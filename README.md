@@ -51,7 +51,7 @@ Repoda, kodda ve testlerde hiçbir gerçek veri yoktur. `.gitignore` dosyası `*
 | Başlangıç borcu | İlk ekstreye girecek, programa tek tek **girilmemiş** harcamaların toplamı (**taksitler hariç**). Taksitler ve tek tek girilen harcamalar ayrı sayıldığı için hiçbir şey iki kez sayılmaz. |
 | Taksit | Aylık tutar × kalan sayı. İlk ödeme ayı, alış tarihinden kendiliğinden bulunabilir. |
 | Nakit harcama | Kart yerine "Nakit / hesaptan" seçilen harcama, yapıldığı ayın giderine yazılır. |
-| Ay sonu kalan | Gelir (maaş + ek gelirler) − kart ekstreleri − kart dışı taksit ve giderler. |
+| Ay sonu kalan | Gelir (maaş + ek gelirler) − ödemeler. Ödemeler türe göre ayrılır: **taksitler** (kart ve kredi), **gündelik harcamalar** (kartla ve nakit), **sabit giderler** (kira, fatura vb.) ve yalnız ilk ay **devreden kart borcu**. Ödeme tablosunda karta göre görünüm de var. |
 | Birikim | Ay sonu kalanların toplamı. Açık verilen ay birikimden düşer. |
 | Gelecek aylar | Henüz yapılmamış harcamalar için tahmin yapılmaz. Taksitler ve tekrarlı giderler kendiliğinden yansır. |
 | Erken kapatma | Faiz dikkate alınmaz. Fazladan ödeme seçilen sıraya göre taksitlerin sonundan düşülür. |

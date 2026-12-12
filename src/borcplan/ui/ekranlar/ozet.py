@@ -29,10 +29,10 @@ class OzetEkrani(Ekran):
         kutular = ctk.CTkFrame(self, fg_color="transparent")
         kutular.pack(fill="x", pady=(0, 10))
         self.k_kalan = OzetKutusu(kutular, "Bu ay elinizde kalan")
+        self.k_odeme = OzetKutusu(kutular, "Bu ayın ödemesi")
         self.k_borc = OzetKutusu(kutular, "Kalan borç")
-        self.k_borcsuz = OzetKutusu(kutular, "Borçsuz kalacağınız ay")
         self.k_birikim = OzetKutusu(kutular, "Birikim")
-        for i, k in enumerate((self.k_kalan, self.k_borc, self.k_borcsuz, self.k_birikim)):
+        for i, k in enumerate((self.k_kalan, self.k_odeme, self.k_borc, self.k_birikim)):
             k.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 10, 0))
             kutular.grid_columnconfigure(i, weight=1, uniform="k")
 
@@ -59,19 +59,25 @@ class OzetEkrani(Ekran):
         s = p.satir(bu_ay) or p.satirlar[0]
 
         self.ust.etiket.configure(text=f"Özet · {ayh.ad(s.ay)}")
-        self.k_kalan.ayarla(bicimle(s.kalan), f"Gelir {bicimle(s.gelir, kurussuz=True)} − Ödeme "
+        self.k_kalan.ayarla(bicimle(s.kalan), f"Gelir {bicimle(s.gelir, kurussuz=True)}\n− Ödeme "
                             f"{bicimle(s.odeme, kurussuz=True)}", tema.KRITIK if s.kalan < 0 else None)
-        onceki = p.satir(bu_ay - 1)
-        borc_simdi = onceki.kalan_borc if onceki else p.baslangic_borcu
-        self.k_borc.ayarla(bicimle(borc_simdi), f"{ayh.ad(s.ay)} ödemesinden sonra: {bicimle(s.kalan_borc, kurussuz=True)}")
+        k = lambda v: bicimle(v, kurussuz=True)  # noqa: E731
+        parcalar = [f"Taksit {k(s.taksit_odemesi)}", f"Harcama {k(s.gundelik_harcama)}",
+                    f"Sabit {k(s.sabit_gider)}"]
+        if s.devreden_borc:
+            parcalar.append(f"Devreden {k(s.devreden_borc)}")
+        self.k_odeme.ayarla(bicimle(s.odeme), " · ".join(parcalar[:2]) + "\n" + " · ".join(parcalar[2:]))
         if p.borcsuz_ay is None:
-            self.k_borcsuz.ayarla("Borç yok", "", tema.IYI_YAZI)
+            self.k_borc.ayarla("Borç yok", "", tema.IYI_YAZI)
         else:
+            onceki = p.satir(bu_ay - 1)
+            borc_simdi = onceki.kalan_borc if onceki else p.baslangic_borcu
             kac = p.borcsuz_ay - bu_ay + 1
-            self.k_borcsuz.ayarla(ayh.ad(p.borcsuz_ay), f"{kac} ödeme kaldı" if kac > 0 else "Borç bitti",
-                                  tema.IYI_YAZI if kac <= 0 else None)
+            self.k_borc.ayarla(bicimle(borc_simdi),
+                               f"Borçsuz: {ayh.ad(p.borcsuz_ay)}" + (f" ({kac} ödeme kaldı)" if kac > 0 else "")
+                               + f"\nBu ayın ödemesinden sonra: {k(s.kalan_borc)}")
         yil_sonu = p.satir(s.ay + 11) or p.satirlar[-1]
-        self.k_birikim.ayarla(bicimle(s.birikim), f"{ayh.ad(yil_sonu.ay)} sonunda: {bicimle(yil_sonu.birikim, kurussuz=True)}",
+        self.k_birikim.ayarla(bicimle(s.birikim), f"Bu ay sonu\n{ayh.ad(yil_sonu.ay)} sonunda: {bicimle(yil_sonu.birikim, kurussuz=True)}",
                               tema.KRITIK if s.birikim < 0 else None)
 
         for ax in (self.ax_borc, self.ax_nakit, self.ax_birikim, self.ax_kat, self.ax_oran):
@@ -83,7 +89,8 @@ class OzetEkrani(Ekran):
         secim = self.donem.get()
         takvim_ayi = ayh.gecerli_ay(self.bugun())
         geri = {"Bu ay": 0, "Son 3 ay": 2, "Son 12 ay": 11}[secim]
-        ozet = kategori_dagilimi(veri, takvim_ayi - geri, takvim_ayi)
+        ozet = kategori_dagilimi(veri, takvim_ayi - geri, takvim_ayi, sabit_dahil=False)
         donem_metni = ayh.ad(takvim_ayi) if geri == 0 else f"{ayh.kisa(takvim_ayi - geri)} – {ayh.kisa(takvim_ayi)}"
-        self._ip["kat"] = g.kategori_grafigi(self.ax_kat, self.ax_oran, ozet, donem_metni)
+        self._ip["kat"] = g.kategori_grafigi(self.ax_kat, self.ax_oran, ozet, donem_metni,
+                                              baslik="Gündelik harcamalar")
         self.grafik.ciz()

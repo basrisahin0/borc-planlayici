@@ -50,19 +50,23 @@ def excele_aktar(veri: Veri, hedef: Path | str) -> Path:
     wb.remove(wb.active)
 
     kart_idleri = [k.id for k in veri.kartlar]
-    basliklar = ["Ay", "Gelir"] + [kart_adi[k] for k in kart_idleri] + [
-        "Kart dışı taksit", "Kart dışı gider", "Nakit harcama", "Erken ödeme",
-        "Toplam ödeme", "Kalan", "Birikim", "Kalan borç",
+    basliklar = ["Ay", "Gelir", "Taksitler", "Harcamalar", "Sabit giderler", "Devreden borç",
+                 "Toplam ödeme", "Kalan", "Birikim", "Kalan borç"]
+    satirlar = [
+        [ayh.ad(s.ay), s.gelir, s.taksit_odemesi, s.gundelik_harcama, s.sabit_gider, s.devreden_borc,
+         s.odeme, s.kalan, s.birikim, s.kalan_borc]
+        for s in p.satirlar
     ]
-    satirlar = []
-    for s in p.satirlar:
-        satirlar.append(
-            [ayh.ad(s.ay), s.gelir]
-            + [s.kart_ekstreleri.get(k, 0) for k in kart_idleri]
-            + [s.kart_disi_taksit, s.kart_disi_gider, s.nakit_harcama, s.erken_odeme,
-               s.odeme, s.kalan, s.birikim, s.kalan_borc]
-        )
     _sayfa(wb, "Ödeme Planı", basliklar, satirlar, set(range(1, len(basliklar))))
+
+    basliklar = ["Ay"] + [f"{kart_adi[k]} ekstresi" for k in kart_idleri] + [
+        "Kart dışı taksit", "Kart dışı gider", "Nakit harcama", "Toplam ödeme"]
+    satirlar = [
+        [ayh.ad(s.ay)] + [s.kart_ekstreleri.get(k, 0) for k in kart_idleri]
+        + [s.kart_disi_taksit, s.kart_disi_gider, s.nakit_harcama, s.odeme]
+        for s in p.satirlar
+    ]
+    _sayfa(wb, "Kartlara Göre", basliklar, satirlar, set(range(1, len(basliklar))))
 
     _sayfa(wb, "Kartlar", ["Kart", "Başlangıç borcu"],
            [[k.ad, k.baslangic_borcu] for k in veri.kartlar], {1})

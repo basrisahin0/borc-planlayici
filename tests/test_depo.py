@@ -172,8 +172,12 @@ def test_excel(depo, tmp_path):
     depo.harcama_ekle(date(2027, 1, 3), 1_999, "Market", kid)
     yol = excele_aktar(depo.veri(), tmp_path / "rapor.xlsx")
     wb = load_workbook(yol)
-    assert wb.sheetnames == ["Ödeme Planı", "Kartlar", "Taksitler", "Harcamalar", "Maaş", "Gelir-Gider"]
+    assert wb.sheetnames == ["Ödeme Planı", "Kartlara Göre", "Kartlar", "Taksitler", "Harcamalar", "Maaş",
+                             "Gelir-Gider"]
     ws = wb["Ödeme Planı"]
     assert ws["A2"].value == "Ocak 2027"
     assert str(ws["B2"].value) == "30000"
+    assert ws["C1"].value == "Taksitler" and str(ws["C2"].value) == "250"
+    assert str(ws["D3"].value) == "19.99"  # 3 Ocak harcaması Şubat ekstresinde
+    assert str(ws["F2"].value) == "1000.5"
     assert str(wb["Kartlar"]["B2"].value) == "1000.5"

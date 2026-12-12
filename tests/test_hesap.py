@@ -169,6 +169,9 @@ def test_kategori_dagilimi():
     assert o.zorunlu == 1_300 * TL
     assert o.keyfi == 100 * TL
     assert o.toplam == 1_400 * TL
+    g = kategori_dagilimi(v, OCA27, OCA27, sabit_dahil=False)
+    assert g.kategoriler == {"Market": 300 * TL, "Eğlence": 100 * TL}
+    assert (g.zorunlu, g.keyfi) == (300 * TL, 100 * TL)
 
 
 def test_ay_dokumu_projeksiyonla_tutarli():
@@ -190,5 +193,37 @@ def test_ay_dokumu_projeksiyonla_tutarli():
         odeme = sum(x.tutar for x in d if x.grup != "Gelir")
         assert gelir == p.satir(a).gelir
         assert odeme == p.satir(a).odeme
+    from borcplan.core.hesap import DEVREDEN, HARCAMALAR, SABIT, TAKSITLER
+
     d = ay_dokumu(v, OCA27)
-    assert ("Kart A", "Başlangıç borcu", 1_000 * TL) in [(x.grup, x.ad, x.tutar) for x in d]
+    ozet = [(x.grup, x.ad, x.tutar, x.yer) for x in d]
+    assert (DEVREDEN, "Başlangıç borcu", 1_000 * TL, "Kart A") in ozet
+    assert (TAKSITLER, "Kredi (1/2)", 2_000 * TL, "Kart dışı") in ozet
+    assert (HARCAMALAR, "1 harcama", 300 * TL, "Kart A") in ozet
+    assert (HARCAMALAR, "1 harcama", 50 * TL, "Nakit") in ozet
+    assert (SABIT, "Kira", 8_000 * TL, "Kart dışı") in ozet
+    s = p.satir(OCA27)
+    toplam = lambda g: sum(x.tutar for x in d if x.grup == g)  # noqa: E731
+    assert toplam(TAKSITLER) == s.taksit_odemesi
+    assert toplam(HARCAMALAR) == s.gundelik_harcama
+    assert toplam(SABIT) == s.sabit_gider
+    assert toplam(DEVREDEN) == s.devreden_borc
+
+
+def test_ture_gore_ayrim_odemeye_esit():
+    v = veri(
+        kartlar=[Kart(1, "A", 700 * TL), Kart(2, "B", 0)],
+        taksitler=[Taksit(1, "Telefon", 1, 1_000 * TL, 3, OCA27), Taksit(2, "Kredi", None, 2_000 * TL, 2, OCA27)],
+        harcamalar=[Harcama(1, date(2026, 12, 10), 300 * TL, "Market", 1),
+                    Harcama(2, date(2027, 1, 10), 50 * TL, "Yemek", None),
+                    Harcama(3, date(2027, 1, 12), 400 * TL, "Giyim", 2)],
+        kalemler=[Kalem(1, "gider", "Kira", 8_000 * TL, OCA27, tekrarli=True)],
+    )
+    p = hesapla(v)
+    o, s = p.satir(OCA27), p.satir(OCA27 + 1)
+    assert (o.taksit_odemesi, o.gundelik_harcama, o.sabit_gider, o.devreden_borc) == (
+        3_000 * TL, 350 * TL, 8_000 * TL, 700 * TL)
+    assert (s.taksit_odemesi, s.gundelik_harcama, s.devreden_borc) == (3_000 * TL, 400 * TL, 0)
+    for x in p.satirlar:
+        assert x.taksit_odemesi + x.gundelik_harcama + x.sabit_gider + x.devreden_borc == x.odeme
+        assert x.kart_taksit + x.kart_harcama + x.devreden_borc == x.kart_toplam

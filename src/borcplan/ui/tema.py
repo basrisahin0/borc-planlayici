@@ -19,6 +19,8 @@ IZGARA = "#ececec"
 SERI_1 = "#257de0"  # mavi
 SERI_2 = "#f47230"  # turuncu
 SERI_3 = "#00b894"  # su yeşili
+SERI_4 = "#f2a600"  # sarı
+SERI_5 = "#ee7fac"  # pembe
 SERI_1_ACIK = "#b6d5f8"
 
 # Durum renkleri (yalnız durum için; yanında her zaman yazı olur)

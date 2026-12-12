@@ -380,7 +380,7 @@ class OzetKutusu(ctk.CTkFrame):
         ctk.CTkLabel(self, text=etiket, font=yazi(12), text_color=tema.YAZI_IKINCIL).pack(anchor="w", padx=16, pady=(12, 0))
         self.deger = ctk.CTkLabel(self, text="—", font=yazi(24, True), text_color=tema.YAZI)
         self.deger.pack(anchor="w", padx=16)
-        self.alt = ctk.CTkLabel(self, text="", font=yazi(11), text_color=tema.YAZI_IKINCIL)
+        self.alt = ctk.CTkLabel(self, text="", font=yazi(11), text_color=tema.YAZI_IKINCIL, justify="left")
         self.alt.pack(anchor="w", padx=16, pady=(0, 12))
 
     def ayarla(self, deger: str, alt: str = "", renk: str | None = None):

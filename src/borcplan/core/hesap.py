@@ -33,12 +33,32 @@ class AySatiri:
     kart_disi_gider: int = 0
     nakit_harcama: int = 0
     erken_odeme: int = 0
+    # Kart ekstrelerinin türe göre ayrımı (kart_ekstreleri toplamına eşittir)
+    kart_taksit: int = 0
+    kart_harcama: int = 0
+    devreden_borc: int = 0  # yalnız ilk ay: kartların başlangıç borcu
     birikim: int = 0  # ay sonu birikim
     kalan_borc: int = 0  # bu ayın ödemelerinden sonra kalan taksit borcu
 
     @property
     def gelir(self) -> int:
         return self.maas + self.ek_gelir
+
+    # ---- türe göre ödemeler (toplamları odeme'ye eşittir) -----------------
+    @property
+    def taksit_odemesi(self) -> int:
+        """Kart ve kart dışı (kredi vb.) taksitler + erken kapatma ödemeleri."""
+        return self.kart_taksit + self.kart_disi_taksit + self.erken_odeme
+
+    @property
+    def gundelik_harcama(self) -> int:
+        """Tek tek girilen harcamalar (kartla ve nakit)."""
+        return self.kart_harcama + self.nakit_harcama
+
+    @property
+    def sabit_gider(self) -> int:
+        """Kart dışı giderler: kira, aidat, faturalar vb."""
+        return self.kart_disi_gider
 
     @property
     def kart_toplam(self) -> int:
@@ -197,6 +217,9 @@ def hesapla(
             if kid not in ekstreler:
                 ekstreler[kid] = kart_harcama[a].get(kid, 0) + kart_taksit[a].get(kid, 0)
         s.kart_ekstreleri = ekstreler
+        s.kart_taksit = sum(kart_taksit[a].values())
+        s.kart_harcama = sum(kart_harcama[a].values())
+        s.devreden_borc = baslangic_kart_borcu if a == bas else 0
         s.kart_disi_taksit = disi_taksit.get(a, 0)
         s.kart_disi_gider = _kalem_toplam(veri.kalemler, "gider", a)
         s.nakit_harcama = nakit.get(a, 0)
@@ -230,8 +253,8 @@ class KategoriOzeti:
         return self.zorunlu + self.keyfi
 
 
-def kategori_dagilimi(veri: Veri, ilk_ay: int, son_ay: int) -> KategoriOzeti:
-    """Tarihi verilen aylar arasında olan harcama ve kart dışı giderlerin dağılımı.
+def kategori_dagilimi(veri: Veri, ilk_ay: int, son_ay: int, *, sabit_dahil: bool = True) -> KategoriOzeti:
+    """Tarihi verilen aylar arasında olan harcamaların (ve istenirse sabit giderlerin) dağılımı.
 
     Taksitler dahil değildir (onlar geçmişte yapılmış alışverişlerdir).
     """
@@ -245,7 +268,7 @@ def kategori_dagilimi(veri: Veri, ilk_ay: int, son_ay: int) -> KategoriOzeti:
             else:
                 keyfi += h.tutar
     for k in veri.kalemler:
-        if k.tur != "gider":
+        if k.tur != "gider" or not sabit_dahil:
             continue
         for a in range(ilk_ay, son_ay + 1):
             t = k.tutar_ay(a)
@@ -259,38 +282,56 @@ def kategori_dagilimi(veri: Veri, ilk_ay: int, son_ay: int) -> KategoriOzeti:
     return KategoriOzeti(sirali, zorunlu, keyfi)
 
 
+GELIR = "Gelir"
+TAKSITLER = "Taksitler"
+HARCAMALAR = "Gündelik harcamalar"
+SABIT = "Sabit giderler"
+DEVREDEN = "Devreden kart borcu"
+DOKUM_SIRASI = [GELIR, TAKSITLER, HARCAMALAR, SABIT, DEVREDEN]
+
+
 @dataclass(frozen=True)
 class DokumSatiri:
-    grup: str  # "Gelir", kart adı ya da "Kart dışı"
+    grup: str  # GELIR, TAKSITLER, HARCAMALAR, SABIT ya da DEVREDEN
     ad: str
-    tutar: int  # gelirler artı, ödemeler artı (grup belirler)
+    tutar: int
+    yer: str = ""  # kart adı / "Kart dışı" / "Nakit"
 
 
 def ay_dokumu(veri: Veri, a: int) -> list[DokumSatiri]:
-    """Bir ayın gelir ve ödemelerinin kalem kalem dökümü (varsayılan plana göre)."""
+    """Bir ayın gelir ve ödemelerinin türe göre kalem kalem dökümü (varsayılan plana göre)."""
     satirlar: list[DokumSatiri] = []
     maas = maas_ay(veri.maaslar, a)
     if maas:
-        satirlar.append(DokumSatiri("Gelir", "Maaş", maas))
+        satirlar.append(DokumSatiri(GELIR, "Maaş", maas))
     for k in veri.kalemler:
         if k.tur == "gelir" and k.tutar_ay(a):
-            satirlar.append(DokumSatiri("Gelir", k.ad, k.tutar_ay(a)))
+            satirlar.append(DokumSatiri(GELIR, k.ad, k.tutar_ay(a)))
+    if a < veri.baslangic_ay:
+        return satirlar
 
     kart_adi = {k.id: k.ad for k in veri.kartlar}
-    for kart in veri.kartlar:
-        if a == veri.baslangic_ay and kart.baslangic_borcu:
-            satirlar.append(DokumSatiri(kart.ad, "Başlangıç borcu", kart.baslangic_borcu))
-        hs = [h for h in veri.harcamalar if h.kart_id == kart.id and ayh.ekstre_ayi(h.tarih) == a]
-        if hs and a >= veri.baslangic_ay:
-            satirlar.append(DokumSatiri(kart.ad, f"Harcamalar ({len(hs)} adet)", sum(h.tutar for h in hs)))
-    for t in veri.taksitler:
-        if t.odeme(a) and a >= veri.baslangic_ay:
-            grup = "Kart dışı" if t.kart_id is None else kart_adi.get(t.kart_id, "?")
-            satirlar.append(DokumSatiri(grup, f"{t.ad} ({a - t.ilk_ay + 1}/{t.sayi}. taksit)", t.aylik))
+    for t in sorted(veri.taksitler, key=lambda t: (t.kart_id is None, t.kart_id or 0, t.ad)):
+        if t.odeme(a):
+            yer = "Kart dışı" if t.kart_id is None else kart_adi.get(t.kart_id, "?")
+            satirlar.append(DokumSatiri(TAKSITLER, f"{t.ad} ({a - t.ilk_ay + 1}/{t.sayi})", t.aylik, yer))
+
+    gruplar: dict[int | None, list] = {}
+    for h in veri.harcamalar:
+        ay_h = ayh.ekstre_ayi(h.tarih) if h.kart_id is not None else ayh.tarihten(h.tarih)
+        if ay_h == a:
+            gruplar.setdefault(h.kart_id, []).append(h)
+    for kid in sorted(gruplar, key=lambda k: (k is None, k or 0)):
+        hs = gruplar[kid]
+        yer = "Nakit" if kid is None else kart_adi.get(kid, "?")
+        satirlar.append(DokumSatiri(HARCAMALAR, f"{len(hs)} harcama", sum(h.tutar for h in hs), yer))
+
     for k in veri.kalemler:
         if k.tur == "gider" and k.tutar_ay(a):
-            satirlar.append(DokumSatiri("Kart dışı", k.ad, k.tutar_ay(a)))
-    nakit = [h for h in veri.harcamalar if h.kart_id is None and ayh.tarihten(h.tarih) == a]
-    if nakit and a >= veri.baslangic_ay:
-        satirlar.append(DokumSatiri("Kart dışı", f"Nakit harcamalar ({len(nakit)} adet)", sum(h.tutar for h in nakit)))
+            satirlar.append(DokumSatiri(SABIT, k.ad, k.tutar_ay(a), "Kart dışı"))
+
+    if a == veri.baslangic_ay:
+        for kart in veri.kartlar:
+            if kart.baslangic_borcu:
+                satirlar.append(DokumSatiri(DEVREDEN, "Başlangıç borcu", kart.baslangic_borcu, kart.ad))
     return satirlar
