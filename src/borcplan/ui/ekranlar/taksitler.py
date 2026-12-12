@@ -78,7 +78,7 @@ class TaksitlerEkrani(Ekran):
         self.liste = ListeBolumu(
             liste,
             [Sutun("ad", "Ad", 220, esnek=True), Sutun("kart", "Kart", 150), Sutun("aylik", "Aylık", 120, "e"),
-             Sutun("kalan", "Kalan", 80, "e"), Sutun("ilk", "İlk ödeme", 120), Sutun("son", "Son ödeme", 120),
+             Sutun("kalan", "Ödenen", 80, "e"), Sutun("ilk", "İlk ödeme", 120), Sutun("son", "Son ödeme", 120),
              Sutun("toplam", "Kalan toplam", 140, "e")],
             ekle=lambda: taksit_formu(self, None), duzenle=self.duzenle, sil=self.sil,
             silme_sorusu=lambda iid: "Bu taksit silinsin mi?",
@@ -188,7 +188,7 @@ class TaksitlerEkrani(Ekran):
             toplam_aylik += t.odeme(bu_ay)
             satirlar.append((str(t.id), [
                 t.ad, adlar.get(t.kart_id, KART_DISI if t.kart_id is None else "?"), tl(t.aylik),
-                f"{kalan}/{t.sayi}",
+                f"{t.sayi - kalan}/{t.sayi}",
                 ayh.ad(t.ilk_ay), ayh.ad(t.son_ay), tl(t.aylik * kalan),
             ], ("soluk",) if bitti else ()))
         self.liste.tablo.doldur(satirlar)
